@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+.env
+evidence/
+juice-shop-source/
+screenshots/
+.pytest_cache/
+.idea/
+.vscode/
