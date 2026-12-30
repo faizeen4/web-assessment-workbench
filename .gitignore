@@ -10,3 +10,10 @@ screenshots/
 .pytest_cache/
 .idea/
 .vscode/
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# Generated ZAP HTML report assets
+zap-report/
+zap-report.json
