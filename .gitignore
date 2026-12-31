@@ -17,3 +17,4 @@ frontend/dist/
 # Generated ZAP HTML report assets
 zap-report/
 zap-report.json
+*.pdf

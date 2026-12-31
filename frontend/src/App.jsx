@@ -1,5 +1,6 @@
 
 import FindingForm from "./FindingForm";
+import RetestPanel from "./RetestPanel";
 import { useEffect, useState } from "react";
 import {
   ShieldCheck,
@@ -46,7 +47,7 @@ function App() {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingFinding, setEditingFinding] = useState(null);
-
+  const [retestingFinding, setRetestingFinding] = useState(null);
   // ZAP importer state
   const [showImporter, setShowImporter] = useState(false);
   const [zapFile, setZapFile] = useState(null);
@@ -377,6 +378,24 @@ async function deleteFinding(finding) {
                         <span className="status">{finding.status}</span>
                       </td>
                       <td>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRetestingFinding(finding);
+                        }}
+                        style={{
+                          background: "#e0e7ff",
+                          color: "#3730a3",
+                          border: "1px solid #c7d2fe",
+                          borderRadius: "6px",
+                          padding: "6px 12px",
+                          cursor: "pointer",
+                          marginRight: "6px"
+                        }}
+                       >
+                        Retest
+                      </button>
                         <button
                           type="button"
                           onClick={(e) => {
@@ -454,11 +473,11 @@ async function deleteFinding(finding) {
                 </div>
 
                 <button
-  className="primary-button"
-  onClick={previewZapReport}
-  disabled={!zapFile || importLoading}
-  style={{ marginTop: 12 }}
->
+                  className="primary-button"
+                  onClick={previewZapReport}
+                  disabled={!zapFile || importLoading}
+                  style={{ marginTop: 12 }}
+                > 
   {importLoading ? "Generating preview..." : "Preview Report"}
 </button>
               </div>
@@ -555,6 +574,13 @@ async function deleteFinding(finding) {
             onSaved={loadFindings}
           />
         )}
+        {retestingFinding && (
+          <RetestPanel
+            finding={retestingFinding}
+            onClose={() => setRetestingFinding(null)}
+            onUpdated={loadFindings}
+          />
+         )}
       </main>
     </div>
   );

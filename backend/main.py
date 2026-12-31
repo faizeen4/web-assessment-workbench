@@ -2,6 +2,9 @@ import json
 import hashlib
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 
+from html.parser import HTMLParser
+from html import unescape
+
 from sqlalchemy import (
     create_engine, Column, Integer, String, Text,
     ForeignKey, DateTime, Float, inspect, text
@@ -17,6 +20,25 @@ import os
 import uuid
 from fastapi import UploadFile, File, Form
 from fastapi.responses import FileResponse
+
+from fastapi.responses import StreamingResponse
+from io import BytesIO
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle,
+    PageBreak,
+    KeepTogether
+)
 
 from typing import Optional, Literal
 
@@ -918,3 +940,450 @@ def get_retests(finding_id: int, db=Depends(get_db)):
     return db.query(Retest).filter(
         Retest.finding_id == finding_id
     ).all()
+
+# PDF ASSESSMENT REPORT GENERATOR
+
+
+OWASP_TOP_10_2021 = [
+    ("A01", "Broken Access Control"),
+    ("A02", "Cryptographic Failures"),
+    ("A03", "Injection"),
+    ("A04", "Insecure Design"),
+    ("A05", "Security Misconfiguration"),
+    ("A06", "Vulnerable and Outdated Components"),
+    ("A07", "Identification and Authentication Failures"),
+    ("A08", "Software and Data Integrity Failures"),
+    ("A09", "Security Logging and Monitoring Failures"),
+    ("A10", "Server-Side Request Forgery (SSRF)")
+]
+
+class ReportHTMLParser(HTMLParser):
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("p", "div", "br"):
+            self.parts.append("\n")
+
+        elif tag == "li":
+            self.parts.append("\n• ")
+
+    def handle_endtag(self, tag):
+        if tag in ("p", "div", "li"):
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+    def get_clean_text(self):
+        result = "".join(self.parts)
+        result = unescape(result)
+
+        lines = [
+            " ".join(line.split())
+            for line in result.splitlines()
+        ]
+
+        return "\n".join(
+            line for line in lines if line
+        )
+        
+@app.get("/engagements/{engagement_id}/report")
+def generate_assessment_report(
+    engagement_id: int,
+    db=Depends(get_db)
+):
+    # 1. Retrieve engagement
+    engagement = db.query(Engagement).filter(
+        Engagement.id == engagement_id
+    ).first()
+
+    if not engagement:
+        raise HTTPException(
+            status_code=404,
+            detail="Engagement not found"
+        )
+
+    # 2. Retrieve associated findings
+    findings = db.query(Finding).filter(
+        Finding.engagement_id == engagement_id
+    ).all()
+
+    # 3. Prepare PDF document
+    buffer = BytesIO()
+
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=20 * mm,
+        leftMargin=20 * mm,
+        topMargin=20 * mm,
+        bottomMargin=20 * mm
+    )
+
+    styles = getSampleStyleSheet()
+
+    styles.add(ParagraphStyle(
+        name="ReportTitle",
+        parent=styles["Title"],
+        fontSize=24,
+        leading=30,
+        textColor=colors.HexColor("#17365D"),
+        alignment=TA_CENTER,
+        spaceAfter=15
+    ))
+
+    styles.add(ParagraphStyle(
+        name="SectionHeading",
+        parent=styles["Heading2"],
+        fontSize=14,
+        leading=18,
+        textColor=colors.HexColor("#17365D"),
+        spaceBefore=14,
+        spaceAfter=8
+    ))
+
+    styles.add(ParagraphStyle(
+        name="SmallBody",
+        parent=styles["BodyText"],
+        fontSize=8,
+        leading=11
+    ))
+
+    styles.add(ParagraphStyle(
+        name="FindingTitle",
+        parent=styles["Heading3"],
+        fontSize=11,
+        leading=14,
+        textColor=colors.HexColor("#17365D"),
+        spaceBefore=8,
+        spaceAfter=5
+    ))
+
+    def safe_text(value):
+        return escape(str(value if value is not None else "Not provided"))
+
+    def para(value):
+        parser = ReportHTMLParser()
+
+        raw_text = str(
+            value if value is not None else "Not provided"
+        )
+
+        parser.feed(raw_text)
+        parser.close()
+
+        clean_text = parser.get_clean_text()
+
+        return Paragraph(
+            escape(clean_text).replace("\n", "<br/>"),
+            styles["SmallBody"]
+        )   
+    story = []
+
+    # 4. Cover page
+    story.append(Spacer(1, 35 * mm))
+
+    story.append(Paragraph(
+        "WEB APPLICATION<br/>SECURITY ASSESSMENT",
+        styles["ReportTitle"]
+    ))
+
+    story.append(Spacer(1, 10 * mm))
+
+    story.append(Paragraph(
+        safe_text(engagement.name),
+        styles["Heading2"]
+    ))
+
+    story.append(Spacer(1, 15 * mm))
+
+    cover_data = [
+        ["TARGET", safe_text(engagement.target)],
+        ["ENGAGEMENT STATUS", safe_text(engagement.status)],
+        ["ENGAGEMENT ID", str(engagement.id)],
+        ["DATE GENERATED", datetime.now().strftime("%d %B %Y")]
+    ]
+
+    cover_table = Table(
+        cover_data,
+        colWidths=[45 * mm, 105 * mm]
+    )
+
+    cover_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1),
+         colors.HexColor("#E8EEF5")),
+        ("TEXTCOLOR", (0, 0), (0, -1),
+         colors.HexColor("#17365D")),
+        ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
+        ("FONTSIZE", (0, 0), (-1, -1), 9),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.lightgrey),
+        ("PADDING", (0, 0), (-1, -1), 9),
+        ("VALIGN", (0, 0), (-1, -1), "TOP")
+    ]))
+
+    story.append(cover_table)
+
+    story.append(Spacer(1, 15 * mm))
+
+    story.append(Paragraph(
+        "Prepared by: Web Assessment Workbench",
+        styles["Normal"]
+    ))
+
+    story.append(PageBreak())
+
+    # 5. Executive summary
+    story.append(Paragraph(
+        "1. Executive Summary",
+        styles["SectionHeading"]
+    ))
+
+    total = len(findings)
+
+    severity_counts = {
+        severity: sum(
+            1 for f in findings
+            if (f.severity or "").lower() == severity.lower()
+        )
+        for severity in [
+            "Critical", "High", "Medium", "Low", "Informational"
+        ]
+    }
+
+    summary_data = [
+        ["Metric", "Count"],
+        ["Total Findings", str(total)],
+        ["Critical", str(severity_counts["Critical"])],
+        ["High", str(severity_counts["High"])],
+        ["Medium", str(severity_counts["Medium"])],
+        ["Low", str(severity_counts["Low"])],
+        ["Informational", str(severity_counts["Informational"])],
+        [
+            "Fixed",
+            str(sum(1 for f in findings if f.status == "Fixed"))
+        ],
+        [
+            "Open",
+            str(sum(1 for f in findings if f.status == "Open"))
+        ]
+    ]
+
+    summary_table = Table(
+        summary_data,
+        colWidths=[100 * mm, 50 * mm]
+    )
+
+    summary_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0),
+         colors.HexColor("#17365D")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.lightgrey),
+        ("FONTSIZE", (0, 0), (-1, -1), 9),
+        ("PADDING", (0, 0), (-1, -1), 7)
+    ]))
+
+    story.append(summary_table)
+
+    story.append(Spacer(1, 8 * mm))
+
+    story.append(Paragraph(
+        f"This assessment contains {total} recorded security finding(s). "
+        "The findings and remediation information below are based on "
+        "records available in the assessment workbench.",
+        styles["BodyText"]
+    ))
+
+    # 6. Scope
+    story.append(Paragraph(
+        "2. Scope and Engagement Details",
+        styles["SectionHeading"]
+    ))
+
+    story.append(para(f"Target: {engagement.target}"))
+    story.append(para(f"Scope: {engagement.scope}"))
+    story.append(para(f"Status: {engagement.status}"))
+
+    # 7. OWASP Top 10 coverage
+    story.append(Paragraph(
+        "3. OWASP Top 10 - 2021 Mapping",
+        styles["SectionHeading"]
+    ))
+
+    owasp_data = [["Category", "Recorded Findings", "Data Status"]]
+
+    for code, name in OWASP_TOP_10_2021:
+        matching = [
+            f for f in findings
+            if code in (f.owasp_category or "").upper()
+        ]
+
+        owasp_data.append([
+            para(f"{code}: {name}"),
+            str(len(matching)),
+            "Finding recorded" if matching else "No finding recorded"
+        ])
+
+    owasp_table = Table(
+        owasp_data,
+        colWidths=[100 * mm, 25 * mm, 45 * mm],
+        repeatRows=1
+    )
+
+    owasp_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0),
+         colors.HexColor("#17365D")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.lightgrey),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("PADDING", (0, 0), (-1, -1), 6),
+        ("VALIGN", (0, 0), (-1, -1), "TOP")
+    ]))
+
+    story.append(owasp_table)
+
+    story.append(Spacer(1, 5 * mm))
+
+    story.append(para(
+        "Note: This table represents recorded finding mappings only. "
+        "No finding recorded does not establish that a category was tested "
+        "or that the application is free of vulnerabilities in that category."
+    ))
+
+    # 8. Detailed findings
+    story.append(Paragraph(
+        "4. Detailed Security Findings",
+        styles["SectionHeading"]
+    ))
+
+    if not findings:
+        story.append(para("No findings have been recorded."))
+
+    for index, finding in enumerate(findings, start=1):
+
+        story.append(Paragraph(
+            f"4.{index} {safe_text(finding.title)}",
+            styles["FindingTitle"]
+        ))
+
+        details = [
+            ["Severity", safe_text(finding.severity)],
+            ["Status", safe_text(finding.status)],
+            ["Endpoint", para(finding.endpoint)],
+            ["CVSS Score", safe_text(finding.cvss_score)],
+            ["CVSS Vector", safe_text(finding.cvss_vector)],
+            ["OWASP Category", safe_text(finding.owasp_category)],
+            ["Description", para(finding.description)],
+            ["Reproduction Steps", para(finding.reproduction_steps)],
+            ["Remediation", para(finding.remediation)]
+        ]
+
+        finding_table = Table(
+            details,
+            colWidths=[38 * mm, 132 * mm]
+        )
+
+        finding_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, -1),
+             colors.HexColor("#E8EEF5")),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.lightgrey),
+            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("PADDING", (0, 0), (-1, -1), 6),
+            ("VALIGN", (0, 0), (-1, -1), "TOP")
+        ]))
+
+        story.append(finding_table)
+        story.append(Spacer(1, 4 * mm))
+
+        # Evidence
+        if finding.evidence:
+            story.append(Paragraph(
+                "Supporting Evidence",
+                styles["Heading4"]
+            ))
+
+            for evidence in finding.evidence:
+                story.append(para(
+                    f"{evidence.filename} - {evidence.description or 'No description'}"
+                ))
+
+        # Retest history
+        if finding.retests:
+            story.append(Paragraph(
+                "Retest History",
+                styles["Heading4"]
+            ))
+
+            retest_data = [["Date", "Result", "Notes"]]
+
+            for retest in sorted(
+                finding.retests,
+                key=lambda r: r.tested_at or datetime.min
+            ):
+                retest_data.append([
+                    para(retest.tested_at.strftime("%Y-%m-%d")
+                         if retest.tested_at else "N/A"),
+                    para(retest.result),
+                    para(retest.notes)
+                ])
+
+            retest_table = Table(
+                retest_data,
+                colWidths=[30 * mm, 35 * mm, 105 * mm],
+                repeatRows=1
+            )
+
+            retest_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0),
+                 colors.HexColor("#DCE6F1")),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.lightgrey),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("PADDING", (0, 0), (-1, -1), 5),
+                ("VALIGN", (0, 0), (-1, -1), "TOP")
+            ]))
+
+            story.append(retest_table)
+
+        story.append(Spacer(1, 8 * mm))
+
+    # 9. Footer and page numbering
+    def add_page_number(canvas, document):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(colors.grey)
+
+        canvas.drawString(
+            20 * mm,
+            12 * mm,
+            "Web Assessment Workbench | Confidential"
+        )
+
+        canvas.drawRightString(
+            A4[0] - 20 * mm,
+            12 * mm,
+            f"Page {document.page}"
+        )
+
+        canvas.restoreState()
+
+    # 10. Build and return PDF
+    doc.build(
+        story,
+        onFirstPage=add_page_number,
+        onLaterPages=add_page_number
+    )
+
+    buffer.seek(0)
+
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="assessment_report_{engagement_id}.pdf"'
+        }
+    )
