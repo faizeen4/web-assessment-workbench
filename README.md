@@ -1,65 +1,68 @@
-
-
 # Web Assessment Workbench
 
-A web-based security assessment platform designed to help penetration testers organize security engagements, document vulnerabilities, manage evidence, and conduct structured web application security assessments.
+A web-based security assessment workbench designed to help penetration testers manage engagements, document vulnerabilities, import automated scan results, track remediation, and generate professional security assessment reports.
+
+The project is being developed as part of a five-day cybersecurity screening project.
 
 ## Project Overview
 
-The Web Assessment Workbench aims to provide a centralized environment for managing web application security assessments.
+The workbench is used to conduct a security assessment of a locally hosted [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) application.
 
-The project is being developed as part of a practical cybersecurity engineering exercise, with the goal of building an installable platform that supports a structured penetration testing workflow.
+It provides a centralised interface for managing security findings, recording evidence, calculating CVSS scores, importing OWASP ZAP results, and tracking vulnerability retests.
 
-## Day 1 – Initial Development
+## Features
 
-### Implemented
-- Established the initial project structure.
-- Set up the Python backend using FastAPI.
-- Integrated SQLite for local database storage.
-- Configured SQLAlchemy for database interaction.
-- Implemented the initial API structure.
-- Established the foundation for assessment engagement and vulnerability management.
-- Deployed OWASP Juice Shop locally using Docker and explored its functionality.
-- Identified and demonstrated a SQL injection vulnerability in the product search functionality.
-- Implemented the initial engagement, finding, evidence and retest workflows.
+### 1. Engagement Management
+- Create and manage security assessment engagements.
+- Record target application and assessment scope.
+- Associate findings with individual engagements.
 
-## Day 2 – Workbench Core Development
+### 2. Vulnerability Management
+- Create, view, and update security findings.
+- Record severity, description, affected endpoint, reproduction steps, and remediation.
+- Categorise findings using OWASP Top 10 2021.
+- Track finding status: Open, Fixed, Partially Fixed, and Accepted Risk.
 
-### Implemented
+### 3. CVSS Calculator
+- Calculate CVSS scores using CVSS vectors.
+- Automatically determine severity levels.
+- Associate calculated scores and vectors with findings.
 
-**Findings Management**
-- Developed the findings editor for creating and updating vulnerability records.
-- Added finding deletion with cleanup of associated evidence and retest records.
+### 4. Evidence Management
+- Upload supporting evidence for individual findings.
+- Associate evidence files with their respective vulnerabilities.
+- Maintain evidence descriptions and file references.
 
-**CVSS Calculator**
-- Integrated a CVSS v3.1 calculator.
-- Added automatic severity score and vector calculation.
-- Verified that calculated scores and severity levels persist correctly.
+### 5. OWASP ZAP Integration
+- Import scan results from OWASP ZAP JSON reports.
+- Preview imported findings before confirmation.
+- Reduce duplicate findings during import.
 
-**Evidence Management**
-- Implemented evidence upload and download functionality.
-- Added individual evidence deletion.
-- Implemented cleanup of newly uploaded evidence when an editing session is cancelled.
+### 6. Retesting Workflow
+- Record vulnerability retest results:
+  - Fixed
+  - Still Vulnerable
+  - Partially Fixed
+- Maintain retest history and notes.
+- Automatically update finding status based on retest results.
 
-**OWASP ZAP Integration**
-- Performed an automated scan of the local OWASP Juice Shop application.
-- Implemented JSON report importing with a preview stage.
-- Added duplicate handling during import.
-- Successfully imported 9 scanner findings into the workbench for further review.
-
-*Note: Imported scanner alerts require manual validation before being treated as confirmed vulnerabilities.*
+### 7. PDF Report Generation
+- Generate downloadable PDF security assessment reports.
+- Include engagement details and executive summaries.
+- Display severity distribution and OWASP Top 10 mappings.
+- Include detailed vulnerability descriptions, reproduction steps, remediation, supporting evidence, and retest history.
 
 ## Technology Stack
 
-| Component | Technology |
+| Component | Technologies |
 |---|---|
 | Backend | Python, FastAPI |
 | Frontend | React, Vite |
 | Database | SQLite |
 | ORM | SQLAlchemy |
-| API Documentation | Swagger UI |
-| Security Testing | OWASP ZAP, OWASP Juice Shop |
-| Development Environment | Kali Linux |
+| Security Scanner | OWASP ZAP |
+| PDF Generation | ReportLab |
+| API Testing | curl |
 | Version Control | Git, GitHub |
 
 ## Project Structure
@@ -71,17 +74,24 @@ web-assessment-workbench/
 ├── frontend/
 │   ├── src/
 │   │   ├── App.jsx
-│   │   ├── FindingForm.jsx
-│   │   └── CVSSCalculator.jsx
-│   ├── package.json
-│   └── vite.config.js
+│   │   └── RetestPanel.jsx
+│   └── package.json
+├── docs/
 ├── evidence/
+├── screenshots/
 ├── requirements.txt
-├── .gitignore
-└── README.md
+├── README.md
+└── .gitignore
 ```
 
-## Running the Project
+## Installation and Setup
+
+### Prerequisites
+
+- Python 3.10+
+- Node.js and npm
+- Git
+- Docker (for running OWASP Juice Shop)
 
 ### 1. Clone the repository
 
@@ -90,7 +100,7 @@ git clone https://github.com/faizeen4/web-assessment-workbench.git
 cd web-assessment-workbench
 ```
 
-### 2. Set up the backend
+### 2. Set up the Python environment
 
 ```bash
 python -m venv venv
@@ -98,17 +108,19 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Start the backend:
+### 3. Start the backend
+
+From the project root:
 
 ```bash
 uvicorn backend.main:app --reload
 ```
 
-Backend API: `http://127.0.0.1:8000`
+Backend API:
 
-API documentation: `http://127.0.0.1:8000/docs`
+`http://127.0.0.1:8000`
 
-### 3. Set up the frontend
+### 4. Start the frontend
 
 Open another terminal:
 
@@ -118,23 +130,62 @@ npm install
 npm run dev
 ```
 
-Frontend dashboard: `http://localhost:5173`
+Open the frontend at the local URL displayed by Vite.
 
-## Development Roadmap
+### 5. Run OWASP Juice Shop
 
-- [x] Day 1 – Initial backend and assessment workflow.
-- [x] Day 2 – Workbench core, CVSS calculator, evidence management and ZAP integration.
-- [ ] Day 3 – Reporting, PDF export, retesting and assessment coverage.
-- [ ] Day 4 – Further testing, refinement and improvements.
-- [ ] Day 5 – Final validation and client-ready assessment report.
+```bash
+docker run --rm -p 3000:3000 bkimminich/juice-shop
+```
+
+Juice Shop:
+
+`http://localhost:3000`
+
+## Assessment Workflow
+
+1. Create a security assessment engagement.
+2. Configure the target and assessment scope.
+3. Conduct security testing against the target application.
+4. Record vulnerabilities manually or import OWASP ZAP results.
+5. Assign severity and CVSS scores.
+6. Upload supporting evidence.
+7. Record reproduction steps and remediation recommendations.
+8. Retest vulnerabilities and update their status.
+9. Generate a PDF security assessment report.
+
+## Development Progress
+
+| Day | Focus | Status |
+|---|---|---|
+| Day 1 | Project design, backend foundation, and initial Juice Shop testing | Completed |
+| Day 2 | Findings management, CVSS calculator, evidence uploads, and ZAP integration | Completed |
+| Day 3 | PDF reporting, retesting workflow, and vulnerability validation | Completed |
+| Day 4 | Packaging, security improvements, and automated tests | Planned |
+| Day 5 | Final assessment, review, and project submission | Planned |
+
+## Current Assessment
+
+The workbench has been used to assess a local OWASP Juice Shop instance.
+
+The assessment includes:
+- Manual SQL injection validation.
+- External redirect validation.
+- OWASP ZAP scan result imports.
+- Vulnerability documentation and evidence collection.
+- Retesting and PDF report generation.
+
+OWASP Top 10 categorisation is based on recorded findings. Categories without recorded findings should not be interpreted as confirmed secure.
+
+## Future Improvements
+
+- Docker Compose deployment for the workbench and Juice Shop.
+- User authentication and login.
+- Improved file upload validation.
+- Evidence integrity verification using cryptographic hashing.
+- Automated tests for CVSS calculations, ZAP imports, and PDF report generation.
 
 ## Disclaimer
 
-This project is intended for educational purposes and authorized cybersecurity assessments. Security testing should only be conducted against applications and systems for which explicit authorization has been obtained.
-
----
-
-**Author:** Faizeen Dilshad
-
-*Web Assessment Workbench – Cybersecurity Project*
+This project is intended for authorised security assessments and educational purposes. Testing should only be conducted against applications for which permission has been granted.
 
