@@ -156,13 +156,13 @@ Juice Shop:
 
 ## Development Progress
 
-| Day | Focus | Status |
+| Phase | Focus | Status |
 |---|---|---|
-| Day 1 | Project design, backend foundation, and initial Juice Shop testing | Completed |
-| Day 2 | Findings management, CVSS calculator, evidence uploads, and ZAP integration | Completed |
-| Day 3 | PDF reporting, retesting workflow, and vulnerability validation | Completed |
-| Day 4 | Packaging, security improvements, and automated tests | Planned |
-| Day 5 | Final assessment, review, and project submission | Planned |
+| Phase 1: Foundation | Project design, backend setup, and initial Juice Shop testing | Completed |
+| Phase 2: Core Workbench | Findings management, CVSS calculator, evidence uploads, and OWASP ZAP integration | Completed |
+| Phase 3: Reporting and Retesting | PDF report generation, vulnerability retesting, and manual validation | Completed |
+| Phase 4: Security and Packaging | Docker Compose, authentication, upload validation, evidence hashing, and automated tests | In Progress |
+| Phase 5: Finalisation | Final assessment, documentation, review, and submission | Planned |
 
 ## Current Assessment
 
